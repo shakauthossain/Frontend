@@ -126,9 +126,33 @@ const pollJobStatus = (
       
       switch (jobStatus.status) {
         case 'SUCCESS':
+          // Enhanced success message for punchline jobs
+          let description = successDescription;
+          let variant: "default" | "destructive" = "default";
+          
+          if (jobStatus.result) {
+            if (jobStatus.result.processed !== undefined) {
+              // Bulk processing result
+              const { processed, skipped, errors, success_rate, total_leads, token_exhausted, completion_status } = jobStatus.result;
+              
+              if (token_exhausted) {
+                description = `🛑 ${completion_status}: ${processed} processed, ${skipped} skipped, ${errors?.length || 0} errors (${success_rate} success rate). Check API quota.`;
+                variant = "destructive";
+              } else {
+                description = `✅ Completed: ${processed} processed, ${skipped} skipped, ${errors?.length || 0} errors (${success_rate} success rate)`;
+              }
+            } else if (jobStatus.result.punchlines_count !== undefined) {
+              // Single lead result
+              description = `✅ Generated ${jobStatus.result.punchlines_count} punchlines for lead ${jobStatus.result.lead_id}`;
+            } else if (jobStatus.result.message) {
+              description = jobStatus.result.message;
+            }
+          }
+          
           toast({
             title: successTitle,
-            description: jobStatus.result?.message || successDescription,
+            description: description,
+            variant: variant,
           });
           
           if (onComplete) {
@@ -146,6 +170,15 @@ const pollJobStatus = (
           
         case 'PENDING':
         case 'RETRY':
+          // Show progress for long-running jobs
+          if (attempts % 15 === 0) { // Every 30 seconds (15 * 2s)
+            const elapsed = Math.floor(attempts * pollInterval / 1000);
+            toast({
+              title: "Processing...",
+              description: `Job running for ${elapsed}s. Please wait while we generate punchlines...`,
+            });
+          }
+          
           // Continue polling if within limits
           if (attempts < maxAttempts) {
             setTimeout(checkStatus, pollInterval);
