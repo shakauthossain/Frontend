@@ -12,6 +12,7 @@ interface CsvDownloadProps {
 }
 
 const AVAILABLE_COLUMNS = [
+  { key: 'id', label: 'ID' },
   { key: 'first_name', label: 'First Name' },
   { key: 'last_name', label: 'Last Name' },
   { key: 'email', label: 'Email' },
@@ -21,14 +22,22 @@ const AVAILABLE_COLUMNS = [
   { key: 'linkedin_url', label: 'LinkedIn URL' },
   { key: 'website_speed_web', label: 'Website Speed (Desktop)' },
   { key: 'website_speed_mobile', label: 'Website Speed (Mobile)' },
-  { key: 'screenshot_url_web', label: 'Screenshot URL' },
+  { key: 'screenshot_url_web', label: 'Screenshot URL (Desktop)' },
+  { key: 'screenshot_url_mobile', label: 'Screenshot URL (Mobile)' },
+  { key: 'recommendations_screenshot_url', label: 'Recommendations Screenshot URL' },
+  { key: 'accessibility_score', label: 'Accessibility Score' },
+  { key: 'seo_score', label: 'SEO Score' },
+  { key: 'best_practices_score', label: 'Best Practices Score' },
+  { key: 'punchline1', label: 'Punchline 1' },
+  { key: 'punchline2', label: 'Punchline 2' },
+  { key: 'punchline3', label: 'Punchline 3' },
   { key: 'ghl_contact_id', label: 'GHL Contact ID' },
   { key: 'conversation_id', label: 'Conversation ID' },
   { key: 'mail_sent', label: 'Mail Sent' },
   { key: 'email_subject', label: 'Email Subject' },
-  { key: 'punchline1', label: 'Punchline 1' },
-  { key: 'punchline2', label: 'Punchline 2' },
-  { key: 'punchline3', label: 'Punchline 3' },
+  { key: 'generated_email', label: 'Generated Email' },
+  { key: 'final_email', label: 'Final Email' },
+  { key: 'sent_to_salesrobot', label: 'Sent to Sales Robot' },
 ];
 
 export function CsvDownload({ selectedIds = [] }: CsvDownloadProps) {
