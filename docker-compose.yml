@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  # Frontend React + Vite Development Server
+  frontend:
+    build:
+      context: .
+      target: builder
+    container_name: nh_outreach_frontend
+    ports:
+      - "3000:3000"  # Vite dev server port (matches vite.config.ts)
+    volumes:
+      - ./:/app  # Mount entire project for development
+      - /app/node_modules  # Prevent overwriting node_modules
+    command: npm run dev -- --host 0.0.0.0
+    environment:
+      - NODE_ENV=development
+    restart: unless-stopped
+    networks:
+      - nh_outreach_network
+
+networks:
+  nh_outreach_network:
+    driver: bridge

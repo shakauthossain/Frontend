@@ -1,0 +1,388 @@
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://result.hellonotionhive.com";
+
+export const getAuthToken = (): string | null => {
+  return localStorage.getItem("auth_token");
+};
+
+export const setAuthToken = (token: string): void => {
+  localStorage.setItem("auth_token", token);
+};
+
+export const removeAuthToken = (): void => {
+  localStorage.removeItem("auth_token");
+};
+
+export const isAuthenticated = (): boolean => {
+  return !!getAuthToken();
+};
+
+export const getAuthHeaders = (): HeadersInit => {
+  const token = getAuthToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token && { Authorization: `Bearer ${token}` }),
+  };
+};
+
+export const getFormAuthHeaders = (): HeadersInit => {
+  const token = getAuthToken();
+  return {
+    "Content-Type": "application/x-www-form-urlencoded",
+    ...(token && { Authorization: `Bearer ${token}` }),
+  };
+};
+
+// API Response Types
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+}
+
+export interface RegisterResponse {
+  message: string;
+}
+
+export interface VerifyOTPResponse {
+  message: string;
+}
+
+export interface Lead {
+  id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  title?: string;
+  company?: string;
+  website_url?: string;
+  linkedin_url?: string;
+  website_speed_web?: number;
+  website_speed_mobile?: number;
+  screenshot_url_web?: string;
+  screenshot_url_mobile?: string;
+  recommendations_screenshot_url?: string;
+  accessibility_score?: number;
+  seo_score?: number;
+  best_practices_score?: number;
+  punchline1?: string;
+  punchline2?: string;
+  punchline3?: string;
+  mail_sent?: boolean;
+  conversation_id?: string;
+  created_at?: string;
+  pagespeed_metrics_mobile?: Record<string, any>;
+  pagespeed_metrics_desktop?: Record<string, any>;
+  // Legacy aliases for backwards compatibility
+  web_speed?: number;
+  mobile_speed?: number;
+}
+
+export interface UserProfile {
+  user_id: number;
+  username: string;
+  full_name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  position?: string;
+}
+
+export interface TaskStatus {
+  status: "PENDING" | "SUCCESS" | "FAILURE";
+  result?: unknown;
+}
+
+// API Functions
+export async function login(username: string, password: string): Promise<LoginResponse> {
+  const response = await fetch(`${API_BASE_URL}/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username, password }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: "Login failed" }));
+    throw new Error(error.detail || "Login failed");
+  }
+
+  return response.json();
+}
+
+export async function register(data: {
+  username: string;
+  full_name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  position?: string;
+  password: string;
+  confirm_password: string;
+}): Promise<RegisterResponse> {
+  const response = await fetch(`${API_BASE_URL}/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: "Registration failed" }));
+    throw new Error(error.detail || "Registration failed");
+  }
+
+  return response.json();
+}
+
+export async function verifyOTP(email: string, otp: string): Promise<VerifyOTPResponse> {
+  const response = await fetch(`${API_BASE_URL}/verify-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, otp }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: "OTP verification failed" }));
+    throw new Error(error.detail || "OTP verification failed");
+  }
+
+  return response.json();
+}
+
+export async function resendOTP(email: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/resend-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: "Failed to resend OTP" }));
+    throw new Error(error.detail || "Failed to resend OTP");
+  }
+
+  return response.json();
+}
+
+export async function getLeads(skip = 0, limit = 10): Promise<Lead[]> {
+  const response = await fetch(`${API_BASE_URL}/leads?skip=${skip}&limit=${limit}`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      removeAuthToken();
+      window.location.href = "/login";
+    }
+    throw new Error("Failed to fetch leads");
+  }
+
+  return response.json();
+}
+
+export async function getProfile(): Promise<UserProfile> {
+  const response = await fetch(`${API_BASE_URL}/profile`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      removeAuthToken();
+      window.location.href = "/login";
+    }
+    throw new Error("Failed to fetch profile");
+  }
+
+  return response.json();
+}
+
+export async function runSpeedTest(leadId?: number): Promise<{ task_id: string }> {
+  const url = leadId ? `${API_BASE_URL}/speedtest/${leadId}` : `${API_BASE_URL}/speedtest`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to start speed test");
+  }
+
+  return response.json();
+}
+
+export async function getTaskStatus(taskId: string): Promise<TaskStatus> {
+  const response = await fetch(`${API_BASE_URL}/task-status/${taskId}`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to get task status");
+  }
+
+  return response.json();
+}
+
+export async function generateEmail(leadId: number): Promise<{ email: string }> {
+  const response = await fetch(`${API_BASE_URL}/generate-mail/${leadId}`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to generate email");
+  }
+
+  return response.json();
+}
+
+export async function sendEmail(leadId: number, emailBody: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/send-mail/${leadId}`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ email_body: emailBody }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to send email");
+  }
+
+  return response.json();
+}
+
+export async function getPunchlines(leadId: number): Promise<{ punchline1: string; punchline2: string; punchline3: string }> {
+  const response = await fetch(`${API_BASE_URL}/lead-punchlines/${leadId}`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to get punchlines");
+  }
+
+  return response.json();
+}
+
+export async function processPunchlines(leadId: number): Promise<{ task_id: string }> {
+  const response = await fetch(`${API_BASE_URL}/process-punchlines/${leadId}`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to process punchlines");
+  }
+
+  return response.json();
+}
+
+export async function uploadCSV(file: File, mapping: Record<string, string>): Promise<{ message: string; created: number; updated: number }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("mapping", JSON.stringify(mapping));
+
+  const token = getAuthToken();
+  const response = await fetch(`${API_BASE_URL}/upload-csv`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to upload CSV");
+  }
+
+  return response.json();
+}
+
+export async function downloadCSV(ids: number[], columns: string[]): Promise<Blob> {
+  const response = await fetch(
+    `${API_BASE_URL}/download-csv?ids=${ids.join(",")}&columns=${columns.join(",")}`,
+    { headers: getAuthHeaders() }
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to download CSV");
+  }
+
+  return response.blob();
+}
+
+export async function processBulkPunchlines(): Promise<{ task_id: string; message: string }> {
+  const response = await fetch(`${API_BASE_URL}/process-punchlines`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to start bulk punchline processing");
+  }
+
+  return response.json();
+}
+
+export async function importFromGoHighLevel(perPage: number = 20): Promise<Lead[]> {
+  const response = await fetch(`${API_BASE_URL}/import/gohighlevel?per_page=${perPage}`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to import leads from GoHighLevel");
+  }
+
+  return response.json();
+}
+
+export async function captureRecommendations(leadId: number): Promise<{ success: boolean; recommendations_screenshot_url?: string }> {
+  const response = await fetch(`${API_BASE_URL}/capture-recommendations/${leadId}`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to capture recommendations");
+  }
+
+  return response.json();
+}
+
+export async function captureAllRecommendations(): Promise<{ task_id: string; message: string }> {
+  const response = await fetch(`${API_BASE_URL}/capture-recommendations-all`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to start bulk recommendations capture");
+  }
+
+  return response.json();
+}
+
+export async function getConversation(conversationId: string): Promise<{
+  messages: Array<{ body: string; type: string; date_added: string }>;
+  lead?: Lead;
+}> {
+  const response = await fetch(`${API_BASE_URL}/emails/${conversationId}`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch conversation");
+  }
+
+  return response.json();
+}
+
+export async function regenerateEmail(data: {
+  contact_id: number;
+  conversation_id?: string;
+  previous_messages?: Array<{ sender: string; content: string }>;
+}): Promise<{ regenerated_email: string }> {
+  const response = await fetch(`${API_BASE_URL}/emails/regenerate`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to regenerate email");
+  }
+
+  return response.json();
+}
