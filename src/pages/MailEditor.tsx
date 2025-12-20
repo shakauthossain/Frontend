@@ -37,10 +37,12 @@ export default function MailEditorPage() {
   const [copied, setCopied] = useState(false);
   const [isRegeneratingPunchlines, setIsRegeneratingPunchlines] = useState(false);
 
-  const { data: leads, isLoading: leadsLoading } = useQuery({
+  const { data: leadsData, isLoading: leadsLoading } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 100),
   });
+
+  const leads = leadsData?.leads || [];
 
   const lead = leads?.find((l) => l.id === Number(leadId));
 

@@ -83,10 +83,12 @@ const campaignsChartData = [
 ];
 
 export default function DashboardPage() {
-  const { data: leads, isLoading } = useQuery({
+  const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 100),
   });
+
+  const leads = leadsData?.leads || [];
 
   // Calculate real stats from leads data
   const stats = leads

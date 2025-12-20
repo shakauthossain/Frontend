@@ -37,10 +37,12 @@ export default function SpeedDetailsPage() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState({ url: "", title: "" });
 
-  const { data: leads, isLoading } = useQuery({
+  const { data: leadsData, isLoading } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 100),
   });
+
+  const leads = leadsData?.leads || [];
 
   const lead = leads?.find((l) => l.id === Number(leadId));
 

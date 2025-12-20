@@ -53,10 +53,12 @@ export default function EmailCampaignsPage() {
   const [isRegenerating, setIsRegenerating] = useState(false);
   const { toast } = useToast();
 
-  const { data: leads, isLoading } = useQuery({
+  const { data: leadsData, isLoading } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 50),
   });
+
+  const leads = leadsData?.leads || [];
 
   // Get conversations from leads with conversation_id
   const conversations: Conversation[] = (leads || [])

@@ -48,32 +48,50 @@ export interface VerifyOTPResponse {
 
 export interface Lead {
   id: number;
-  first_name: string;
-  last_name: string;
-  email: string;
-  title?: string;
-  company?: string;
-  website_url?: string;
-  linkedin_url?: string;
+  company: string;
+  website_url: string;
+  email?: string;
+  phone?: string;
+  contact_name?: string;
+  location?: string;
+  industry?: string;
+  notes?: string;
   website_speed_web?: number;
   website_speed_mobile?: number;
   screenshot_url_web?: string;
   screenshot_url_mobile?: string;
   recommendations_screenshot_url?: string;
+  recommendations?: string;
   accessibility_score?: number;
   seo_score?: number;
   best_practices_score?: number;
+  subject_line?: string;
+  generated_mail?: string;
+  mail_sent?: boolean;
+  punchlines?: string;
+  conversation_id?: string;
+  created_at?: string;
+  updated_at?: string;
+  // Legacy fields for backwards compatibility
+  first_name?: string;
+  last_name?: string;
+  title?: string;
+  linkedin_url?: string;
   punchline1?: string;
   punchline2?: string;
   punchline3?: string;
-  mail_sent?: boolean;
-  conversation_id?: string;
-  created_at?: string;
   pagespeed_metrics_mobile?: Record<string, any>;
   pagespeed_metrics_desktop?: Record<string, any>;
-  // Legacy aliases for backwards compatibility
   web_speed?: number;
   mobile_speed?: number;
+}
+
+export interface LeadListResponse {
+  leads: Lead[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export interface UserProfile {
@@ -93,7 +111,7 @@ export interface TaskStatus {
 
 // API Functions
 export async function login(username: string, password: string): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/login`, {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ username, password }),
@@ -117,7 +135,7 @@ export async function register(data: {
   password: string;
   confirm_password: string;
 }): Promise<RegisterResponse> {
-  const response = await fetch(`${API_BASE_URL}/register`, {
+  const response = await fetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -161,7 +179,7 @@ export async function resendOTP(email: string): Promise<{ message: string }> {
   return response.json();
 }
 
-export async function getLeads(skip = 0, limit = 10): Promise<Lead[]> {
+export async function getLeads(skip = 0, limit = 10): Promise<LeadListResponse> {
   const response = await fetch(`${API_BASE_URL}/leads?skip=${skip}&limit=${limit}`, {
     headers: getAuthHeaders(),
   });
@@ -178,7 +196,7 @@ export async function getLeads(skip = 0, limit = 10): Promise<Lead[]> {
 }
 
 export async function getProfile(): Promise<UserProfile> {
-  const response = await fetch(`${API_BASE_URL}/profile`, {
+  const response = await fetch(`${API_BASE_URL}/auth/me`, {
     headers: getAuthHeaders(),
   });
 

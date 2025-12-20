@@ -22,16 +22,32 @@ import { PerformanceMeter } from "@/components/PerformanceMeter";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { getLeads, Lead } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
+import { getLeads, Lead, runSpeedTest } from "@/lib/api";
 
 export default function SpeedAnalysisPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSpeed, setFilterSpeed] = useState<"all" | "good" | "needs-work" | "poor">("all");
+  const { toast } = useToast();
 
-  const { data: leads, isLoading } = useQuery({
+  const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 100),
   });
+
+  const leads = leadsData?.leads || [];
+
+  const handleRunAllSpeedTests = async () => {
+    // Speed test functionality is not yet implemented in the new backend
+    // The migrated data already contains speed test results from the old system
+    console.log("Speed test feature requires backend implementation");
+  };
+
+  const handleRefreshUntested = async () => {
+    // Speed test functionality is not yet implemented in the new backend
+    // The migrated data already contains speed test results from the old system
+    console.log("Speed test feature requires backend implementation");
+  };
 
   const getSpeedCategory = (score: number | null) => {
     if (!score) return "untested";
@@ -88,9 +104,9 @@ export default function SpeedAnalysisPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">Total Tested</p>
-                  <p className="text-3xl font-bold">
+                  <div className="text-3xl font-bold">
                     {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.tested}
-                  </p>
+                  </div>
                   <p className="text-xs text-muted-foreground mt-1">
                     of {stats?.total} leads
                   </p>
@@ -107,9 +123,9 @@ export default function SpeedAnalysisPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">Avg Desktop</p>
-                  <p className="text-3xl font-bold">
+                  <div className="text-3xl font-bold">
                     {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.avgWeb}
-                  </p>
+                  </div>
                   <div className="flex items-center gap-1 mt-1">
                     <Monitor className="w-3 h-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">PageSpeed</span>
@@ -125,9 +141,9 @@ export default function SpeedAnalysisPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">Avg Mobile</p>
-                  <p className="text-3xl font-bold">
+                  <div className="text-3xl font-bold">
                     {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.avgMobile}
-                  </p>
+                  </div>
                   <div className="flex items-center gap-1 mt-1">
                     <Smartphone className="w-3 h-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">PageSpeed</span>
@@ -173,11 +189,11 @@ export default function SpeedAnalysisPage() {
         {/* Actions Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap gap-2">
-            <Button variant="gradient" className="gap-2">
+            <Button variant="gradient" className="gap-2" onClick={handleRunAllSpeedTests}>
               <Play className="w-4 h-4" />
               Run All Speed Tests
             </Button>
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleRefreshUntested}>
               <RefreshCw className="w-4 h-4" />
               Refresh Untested
             </Button>

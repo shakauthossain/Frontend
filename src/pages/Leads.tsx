@@ -64,10 +64,14 @@ export default function LeadsPage() {
   });
   const { toast } = useToast();
 
-  const { data: leads, isLoading, refetch } = useQuery({
+  const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ["leads", currentPage, pageSize],
     queryFn: () => getLeads(currentPage * pageSize, pageSize),
   });
+
+  const leads = leadsData?.leads || [];
+  const totalLeads = leadsData?.total || 0;
+  const totalPages = leadsData?.total_pages || 0;
 
   const getPerformanceTier = (score?: number) => {
     if (!score) return null;
@@ -526,7 +530,7 @@ export default function LeadsPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">
-                    Page {currentPage + 1}
+                    Page {currentPage + 1} of {totalPages} ({totalLeads} total leads)
                   </span>
                   <div className="flex gap-1">
                     <Button
@@ -541,7 +545,7 @@ export default function LeadsPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => setCurrentPage(currentPage + 1)}
-                      disabled={!leads || leads.length < pageSize}
+                      disabled={currentPage >= totalPages - 1}
                     >
                       Next
                     </Button>
