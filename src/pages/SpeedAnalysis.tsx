@@ -23,30 +23,72 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { getLeads, Lead, runSpeedTest } from "@/lib/api";
+import { getLeads, getLeadStatistics, Lead, runBulkSpeedTest } from "@/lib/api";
 
 export default function SpeedAnalysisPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSpeed, setFilterSpeed] = useState<"all" | "good" | "needs-work" | "poor">("all");
+  const [isRunningTests, setIsRunningTests] = useState(false);
   const { toast } = useToast();
 
   const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ["leads"],
-    queryFn: () => getLeads(0, 100),
+    queryFn: () => getLeads(0, 10000), // Fetch all leads (up to 10,000)
+  });
+
+  const { data: statsData } = useQuery({
+    queryKey: ["lead-statistics"],
+    queryFn: getLeadStatistics,
+    refetchInterval: 30000, // Refetch every 30 seconds
   });
 
   const leads = leadsData?.leads || [];
+  const totalLeads = leadsData?.total || statsData?.total_leads || 0;
 
   const handleRunAllSpeedTests = async () => {
-    // Speed test functionality is not yet implemented in the new backend
-    // The migrated data already contains speed test results from the old system
-    console.log("Speed test feature requires backend implementation");
+    setIsRunningTests(true);
+    try {
+      const result = await runBulkSpeedTest(false);
+      toast({
+        title: "Speed Tests Started",
+        description: result.message || `Speed test queued for ${result.total_leads || 'all'} leads. This may take several minutes.`,
+      });
+      // Optionally poll for task status or refresh after delay
+      setTimeout(() => {
+        refetch();
+      }, 5000);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to start speed tests",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRunningTests(false);
+    }
   };
 
   const handleRefreshUntested = async () => {
-    // Speed test functionality is not yet implemented in the new backend
-    // The migrated data already contains speed test results from the old system
-    console.log("Speed test feature requires backend implementation");
+    setIsRunningTests(true);
+    try {
+      const result = await runBulkSpeedTest(true);
+      toast({
+        title: "Speed Tests Started",
+        description: result.message || `Speed test queued for ${result.total_leads || 'untested'} leads. This may take several minutes.`,
+      });
+      // Optionally poll for task status or refresh after delay
+      setTimeout(() => {
+        refetch();
+      }, 5000);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to start speed tests",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRunningTests(false);
+    }
   };
 
   const getSpeedCategory = (score: number | null) => {
@@ -61,38 +103,40 @@ export default function SpeedAnalysisPage() {
       lead.first_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lead.last_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lead.company?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      lead.contact_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lead.website_url?.toLowerCase().includes(searchQuery.toLowerCase());
 
     if (filterSpeed === "all") return matchesSearch;
 
-    const webCategory = getSpeedCategory(lead.web_speed);
-    const mobileCategory = getSpeedCategory(lead.mobile_speed);
+    const webScore = lead.website_speed_web || lead.web_speed || 0;
+    const webCategory = getSpeedCategory(webScore);
 
-    return matchesSearch && (webCategory === filterSpeed || mobileCategory === filterSpeed);
+    return matchesSearch && webCategory === filterSpeed;
   });
 
-  // Calculate statistics
-  const stats = leads
+  // Calculate statistics - use API stats if available, otherwise calculate from loaded leads
+  const stats = statsData || (leads
     ? {
-        total: leads.length,
-        tested: leads.filter((l) => l.web_speed || l.mobile_speed).length,
-        avgWeb: Math.round(
-          leads.filter((l) => l.web_speed).reduce((acc, l) => acc + (l.web_speed || 0), 0) /
-            (leads.filter((l) => l.web_speed).length || 1)
+        total_leads: leads.length,
+        leads_with_speed_test: leads.filter((l) => (l.website_speed_web || l.web_speed) || (l.website_speed_mobile || l.mobile_speed)).length,
+        average_web_speed: Math.round(
+          leads.filter((l) => l.website_speed_web || l.web_speed).reduce((acc, l) => acc + (l.website_speed_web || l.web_speed || 0), 0) /
+            (leads.filter((l) => l.website_speed_web || l.web_speed).length || 1)
         ),
-        avgMobile: Math.round(
-          leads.filter((l) => l.mobile_speed).reduce((acc, l) => acc + (l.mobile_speed || 0), 0) /
-            (leads.filter((l) => l.mobile_speed).length || 1)
+        average_mobile_speed: Math.round(
+          leads.filter((l) => l.website_speed_mobile || l.mobile_speed).reduce((acc, l) => acc + (l.website_speed_mobile || l.mobile_speed || 0), 0) /
+            (leads.filter((l) => l.website_speed_mobile || l.mobile_speed).length || 1)
         ),
-        good: leads.filter((l) => (l.web_speed ?? 0) >= 90 || (l.mobile_speed ?? 0) >= 90).length,
-        needsWork: leads.filter(
-          (l) =>
-            ((l.web_speed ?? 0) >= 50 && (l.web_speed ?? 0) < 90) ||
-            ((l.mobile_speed ?? 0) >= 50 && (l.mobile_speed ?? 0) < 90)
-        ).length,
-        poor: leads.filter((l) => (l.web_speed ?? 0) < 50 && (l.web_speed ?? 0) > 0).length,
+        performance_distribution: {
+          good: leads.filter((l) => ((l.website_speed_web || l.web_speed) ?? 0) >= 90).length,
+          needs_work: leads.filter(
+            (l) =>
+              ((l.website_speed_web || l.web_speed) ?? 0) >= 50 && ((l.website_speed_web || l.web_speed) ?? 0) < 90
+          ).length,
+          poor: leads.filter((l) => ((l.website_speed_web || l.web_speed) ?? 0) < 50 && ((l.website_speed_web || l.web_speed) ?? 0) > 0).length,
+        },
       }
-    : null;
+    : null);
 
   return (
     <DashboardLayout title="Speed Analysis">
@@ -105,10 +149,10 @@ export default function SpeedAnalysisPage() {
                 <div>
                   <p className="text-sm text-muted-foreground">Total Tested</p>
                   <div className="text-3xl font-bold">
-                    {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.tested}
+                    {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.leads_with_speed_test}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    of {stats?.total} leads
+                    of {totalLeads} leads
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -124,14 +168,14 @@ export default function SpeedAnalysisPage() {
                 <div>
                   <p className="text-sm text-muted-foreground">Avg Desktop</p>
                   <div className="text-3xl font-bold">
-                    {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.avgWeb}
+                    {isLoading ? <Skeleton className="h-9 w-16" /> : Math.round(stats?.average_web_speed || 0)}
                   </div>
                   <div className="flex items-center gap-1 mt-1">
                     <Monitor className="w-3 h-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">PageSpeed</span>
                   </div>
                 </div>
-                <PerformanceMeter score={stats?.avgWeb || 0} type="web" size="md" showLabel={false} />
+                <PerformanceMeter score={Math.round(stats?.average_web_speed || 0)} type="web" size="md" showLabel={false} />
               </div>
             </CardContent>
           </Card>
@@ -142,14 +186,14 @@ export default function SpeedAnalysisPage() {
                 <div>
                   <p className="text-sm text-muted-foreground">Avg Mobile</p>
                   <div className="text-3xl font-bold">
-                    {isLoading ? <Skeleton className="h-9 w-16" /> : stats?.avgMobile}
+                    {isLoading ? <Skeleton className="h-9 w-16" /> : Math.round(stats?.average_mobile_speed || 0)}
                   </div>
                   <div className="flex items-center gap-1 mt-1">
                     <Smartphone className="w-3 h-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">PageSpeed</span>
                   </div>
                 </div>
-                <PerformanceMeter score={stats?.avgMobile || 0} type="mobile" size="md" showLabel={false} />
+                <PerformanceMeter score={Math.round(stats?.average_mobile_speed || 0)} type="mobile" size="md" showLabel={false} />
               </div>
             </CardContent>
           </Card>
@@ -164,21 +208,21 @@ export default function SpeedAnalysisPage() {
                       <div className="w-2 h-2 rounded-full bg-success" />
                       Good (90+)
                     </span>
-                    <span className="font-medium">{stats?.good || 0}</span>
+                    <span className="font-medium">{stats?.performance_distribution?.good || 0}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1">
                       <div className="w-2 h-2 rounded-full bg-warning" />
                       Needs Work
                     </span>
-                    <span className="font-medium">{stats?.needsWork || 0}</span>
+                    <span className="font-medium">{stats?.performance_distribution?.needs_work || 0}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1">
                       <div className="w-2 h-2 rounded-full bg-destructive" />
                       Poor
                     </span>
-                    <span className="font-medium">{stats?.poor || 0}</span>
+                    <span className="font-medium">{stats?.performance_distribution?.poor || 0}</span>
                   </div>
                 </div>
               </div>
@@ -189,13 +233,41 @@ export default function SpeedAnalysisPage() {
         {/* Actions Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap gap-2">
-            <Button variant="gradient" className="gap-2" onClick={handleRunAllSpeedTests}>
-              <Play className="w-4 h-4" />
-              Run All Speed Tests
+            <Button 
+              variant="gradient" 
+              className="gap-2" 
+              onClick={handleRunAllSpeedTests}
+              disabled={isRunningTests}
+            >
+              {isRunningTests ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Running Tests...
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4" />
+                  Run All Speed Tests
+                </>
+              )}
             </Button>
-            <Button variant="outline" className="gap-2" onClick={handleRefreshUntested}>
-              <RefreshCw className="w-4 h-4" />
-              Refresh Untested
+            <Button 
+              variant="outline" 
+              className="gap-2" 
+              onClick={handleRefreshUntested}
+              disabled={isRunningTests}
+            >
+              {isRunningTests ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Running Tests...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  Refresh Untested
+                </>
+              )}
             </Button>
           </div>
           <div className="flex items-center gap-3">
@@ -265,8 +337,23 @@ export default function SpeedAnalysisPage() {
 function SpeedCard({ lead }: { lead: Lead }) {
   const webScore = lead.website_speed_web || lead.web_speed || 0;
   const mobileScore = lead.website_speed_mobile || lead.mobile_speed || 0;
-  const avgScore = Math.round((webScore + mobileScore) / 2);
   const hasTests = webScore > 0 || mobileScore > 0;
+
+  // Get the full name - try first_name/last_name, fallback to contact_name
+  const getFullName = () => {
+    if (lead.first_name || lead.last_name) {
+      return `${lead.first_name || ''} ${lead.last_name || ''}`.trim();
+    }
+    if (lead.contact_name) {
+      return lead.contact_name;
+    }
+    return "Unknown";
+  };
+
+  const displayName = getFullName();
+  const displayTitle = displayName !== "Unknown" && lead.company 
+    ? `${displayName} - ${lead.company}` 
+    : lead.company || displayName;
 
   return (
     <Card className="overflow-hidden group hover:shadow-lg transition-shadow">
@@ -274,9 +361,8 @@ function SpeedCard({ lead }: { lead: Lead }) {
         <div className="flex items-start justify-between">
           <div>
             <CardTitle className="text-base">
-              {lead.first_name} {lead.last_name}
+              {displayTitle}
             </CardTitle>
-            <p className="text-sm text-muted-foreground">{lead.company}</p>
             {lead.website_url && (
               <a
                 href={lead.website_url}
@@ -290,10 +376,10 @@ function SpeedCard({ lead }: { lead: Lead }) {
           </div>
           {hasTests && (
             <Badge
-              variant={avgScore >= 90 ? "default" : avgScore >= 50 ? "secondary" : "destructive"}
-              className={avgScore >= 90 ? "bg-success" : ""}
+              variant={webScore >= 90 ? "default" : webScore >= 50 ? "secondary" : "destructive"}
+              className={webScore >= 90 ? "bg-success" : ""}
             >
-              {avgScore >= 90 ? "Good" : avgScore >= 50 ? "Needs Work" : "Poor"}
+              {webScore >= 90 ? "Good" : webScore >= 50 ? "Needs Work" : "Poor"}
             </Badge>
           )}
         </div>

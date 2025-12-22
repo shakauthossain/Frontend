@@ -129,7 +129,7 @@ async function pollJobStatus(
     try {
       const status: TaskStatus = await getTaskStatus(taskId);
 
-      if (status.status === "SUCCESS") {
+      if (status.status === "success") {
         toast({
           title: successTitle,
           description: successDescription,
@@ -139,7 +139,7 @@ async function pollJobStatus(
           setTimeout(onComplete, 500); // Small delay to ensure UI updates
         }
         return true; // Stop polling
-      } else if (status.status === "FAILURE") {
+      } else if (status.status === "failure") {
         const error = new Error(
           typeof status.result === "string" ? status.result : "Task failed"
         );

@@ -56,8 +56,8 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
         {/* Header */}
         <div className="flex items-center justify-between h-16 px-4 border-b border-border">
           <Link to="/dashboard" className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-lg bg-gradient-primary flex items-center justify-center flex-shrink-0">
-              <Zap className="w-5 h-5 text-primary-foreground" />
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0">
+              <img src="/favicon.ico" alt="NH Outreach" className="w-8 h-8" />
             </div>
             {!collapsed && (
               <span className="text-lg font-bold whitespace-nowrap">NH Outreach</span>

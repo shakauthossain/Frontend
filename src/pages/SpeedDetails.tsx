@@ -62,8 +62,18 @@ export default function SpeedDetailsPage() {
     setLightboxOpen(true);
   };
 
-  // Extract diagnostics from mobile metrics (prefer mobile, fallback to desktop)
-  const metrics = lead?.pagespeed_metrics_mobile || lead?.pagespeed_metrics_desktop || {};
+  // Extract and parse diagnostics from mobile metrics (prefer mobile, fallback to desktop)
+  const parseMetrics = (metricsJson: string | null | undefined) => {
+    if (!metricsJson) return {};
+    try {
+      return JSON.parse(metricsJson);
+    } catch (e) {
+      console.error('Failed to parse metrics:', e);
+      return {};
+    }
+  };
+
+  const metrics = parseMetrics(lead?.pagespeed_metrics_mobile) || parseMetrics(lead?.pagespeed_metrics_desktop) || {};
   
   const formatMetricValue = (key: string, value: any) => {
     if (typeof value === 'object' && value !== null) {
@@ -348,96 +358,86 @@ export default function SpeedDetailsPage() {
           </CardHeader>
           <CardContent>
             <div className="grid md:grid-cols-3 gap-4">
-              {domain ? (
-                <>
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">
-                      Desktop PageSpeed
-                    </p>
-                    <div className="relative group aspect-video rounded-lg border bg-muted flex items-center justify-center overflow-hidden cursor-pointer"
-                      onClick={() => openLightbox(`${API_BASE_URL}/${domain}-desktop-pagespeed.png`, 'Desktop PageSpeed')}
-                    >
-                      <img
-                        src={`${API_BASE_URL}/${domain}-desktop-pagespeed.png`}
-                        alt="Desktop PageSpeed"
-                        className="object-cover w-full h-full"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                          e.currentTarget.nextElementSibling?.classList.remove(
-                            "hidden"
-                          );
-                        }}
-                      />
-                      <div className="hidden flex-col items-center justify-center text-muted-foreground">
-                        <Image className="w-8 h-8 mb-2" />
-                        <span className="text-sm">No screenshot available</span>
-                      </div>
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                        <Maximize2 className="w-8 h-8 text-white" />
-                      </div>
+              {/* Desktop PageSpeed Screenshot */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-muted-foreground">
+                  Desktop PageSpeed
+                </p>
+                {lead.screenshot_url_web ? (
+                  <div 
+                    className="relative group aspect-video rounded-lg border bg-muted flex items-center justify-center overflow-hidden cursor-pointer"
+                    onClick={() => openLightbox(lead.screenshot_url_web || '', 'Desktop PageSpeed')}
+                  >
+                    <img
+                      src={lead.screenshot_url_web}
+                      alt="Desktop PageSpeed"
+                      className="object-cover w-full h-full"
+                    />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                      <Maximize2 className="w-8 h-8 text-white" />
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">
-                      Mobile PageSpeed
-                    </p>
-                    <div className="relative group aspect-video rounded-lg border bg-muted flex items-center justify-center overflow-hidden cursor-pointer"
-                      onClick={() => openLightbox(`${API_BASE_URL}/${domain}-mobile-pagespeed.png`, 'Mobile PageSpeed')}
-                    >
-                      <img
-                        src={`${API_BASE_URL}/${domain}-mobile-pagespeed.png`}
-                        alt="Mobile PageSpeed"
-                        className="object-cover w-full h-full"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                          e.currentTarget.nextElementSibling?.classList.remove(
-                            "hidden"
-                          );
-                        }}
-                      />
-                      <div className="hidden flex-col items-center justify-center text-muted-foreground">
-                        <Image className="w-8 h-8 mb-2" />
-                        <span className="text-sm">No screenshot available</span>
-                      </div>
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                        <Maximize2 className="w-8 h-8 text-white" />
-                      </div>
+                ) : (
+                  <div className="aspect-video rounded-lg border bg-muted flex flex-col items-center justify-center text-muted-foreground">
+                    <Image className="w-8 h-8 mb-2" />
+                    <span className="text-sm">No screenshot available</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Mobile PageSpeed Screenshot */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-muted-foreground">
+                  Mobile PageSpeed
+                </p>
+                {lead.screenshot_url_mobile ? (
+                  <div 
+                    className="relative group aspect-video rounded-lg border bg-muted flex items-center justify-center overflow-hidden cursor-pointer"
+                    onClick={() => openLightbox(lead.screenshot_url_mobile || '', 'Mobile PageSpeed')}
+                  >
+                    <img
+                      src={lead.screenshot_url_mobile}
+                      alt="Mobile PageSpeed"
+                      className="object-cover w-full h-full"
+                    />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                      <Maximize2 className="w-8 h-8 text-white" />
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">
-                      Recommendations
-                    </p>
-                    <div className="relative group aspect-video rounded-lg border bg-muted flex items-center justify-center overflow-hidden cursor-pointer"
-                      onClick={() => openLightbox(`${API_BASE_URL}/${domain}-recommendations.png`, 'Performance Recommendations')}
-                    >
-                      <img
-                        src={`${API_BASE_URL}/${domain}-recommendations.png`}
-                        alt="Recommendations"
-                        className="object-cover w-full h-full"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                          e.currentTarget.nextElementSibling?.classList.remove(
-                            "hidden"
-                          );
-                        }}
-                      />
-                      <div className="hidden flex-col items-center justify-center text-muted-foreground">
-                        <Image className="w-8 h-8 mb-2" />
-                        <span className="text-sm">No screenshot available</span>
-                      </div>
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                        <Maximize2 className="w-8 h-8 text-white" />
-                      </div>
+                ) : (
+                  <div className="aspect-video rounded-lg border bg-muted flex flex-col items-center justify-center text-muted-foreground">
+                    <Image className="w-8 h-8 mb-2" />
+                    <span className="text-sm">No screenshot available</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Recommendations Screenshot */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-muted-foreground">
+                  Recommendations
+                </p>
+                {lead.recommendations_screenshot_url ? (
+                  <div 
+                    className="relative group aspect-video rounded-lg border bg-muted flex items-center justify-center overflow-hidden cursor-pointer"
+                    onClick={() => openLightbox(lead.recommendations_screenshot_url || '', 'Performance Recommendations')}
+                  >
+                    <img
+                      src={lead.recommendations_screenshot_url}
+                      alt="Recommendations"
+                      className="object-cover w-full h-full"
+                    />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                      <Maximize2 className="w-8 h-8 text-white" />
                     </div>
                   </div>
-                </>
-              ) : (
-                <div className="col-span-3 py-12 text-center text-muted-foreground">
-                  <Image className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                  <p>No website URL provided for this lead</p>
-                </div>
-              )}
+                ) : (
+                  <div className="aspect-video rounded-lg border bg-muted flex flex-col items-center justify-center text-muted-foreground">
+                    <Image className="w-8 h-8 mb-2" />
+                    <span className="text-sm">No screenshot available</span>
+                  </div>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>

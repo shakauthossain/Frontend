@@ -80,8 +80,8 @@ export interface Lead {
   punchline1?: string;
   punchline2?: string;
   punchline3?: string;
-  pagespeed_metrics_mobile?: Record<string, any>;
-  pagespeed_metrics_desktop?: Record<string, any>;
+  pagespeed_metrics_mobile?: string; // JSON string
+  pagespeed_metrics_desktop?: string; // JSON string
   web_speed?: number;
   mobile_speed?: number;
 }
@@ -105,8 +105,18 @@ export interface UserProfile {
 }
 
 export interface TaskStatus {
-  status: "PENDING" | "SUCCESS" | "FAILURE";
-  result?: unknown;
+  task_id: string;
+  task_type: string;
+  status: "pending" | "started" | "success" | "failure" | "retry" | "revoked";
+  progress: number;
+  current_step?: string;
+  total_items?: number;
+  processed_items?: number;
+  result?: string;
+  error?: string;
+  started_at?: string;
+  completed_at?: string;
+  created_at: string;
 }
 
 // API Functions
@@ -179,8 +189,17 @@ export async function resendOTP(email: string): Promise<{ message: string }> {
   return response.json();
 }
 
-export async function getLeads(skip = 0, limit = 10): Promise<LeadListResponse> {
-  const response = await fetch(`${API_BASE_URL}/leads?skip=${skip}&limit=${limit}`, {
+export async function getLeads(skip = 0, limit = 10, search?: string): Promise<LeadListResponse> {
+  const params = new URLSearchParams({
+    skip: skip.toString(),
+    limit: limit.toString(),
+  });
+  
+  if (search) {
+    params.append('search', search);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/leads?${params.toString()}`, {
     headers: getAuthHeaders(),
   });
 
@@ -190,6 +209,37 @@ export async function getLeads(skip = 0, limit = 10): Promise<LeadListResponse> 
       window.location.href = "/login";
     }
     throw new Error("Failed to fetch leads");
+  }
+
+  return response.json();
+}
+
+export interface LeadStatistics {
+  total_leads: number;
+  leads_with_speed_test: number;
+  leads_with_mail_sent: number;
+  average_web_speed?: number;
+  average_mobile_speed?: number;
+  performance_distribution: {
+    good?: number;
+    needs_work?: number;
+    poor?: number;
+  };
+  leads_by_industry: Record<string, number>;
+  recent_additions: number;
+}
+
+export async function getLeadStatistics(): Promise<LeadStatistics> {
+  const response = await fetch(`${API_BASE_URL}/leads/statistics`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      removeAuthToken();
+      window.location.href = "/login";
+    }
+    throw new Error("Failed to fetch lead statistics");
   }
 
   return response.json();
@@ -220,6 +270,20 @@ export async function runSpeedTest(leadId?: number): Promise<{ task_id: string }
 
   if (!response.ok) {
     throw new Error("Failed to start speed test");
+  }
+
+  return response.json();
+}
+
+export async function runBulkSpeedTest(untestedOnly: boolean = false): Promise<{ task_id: string; total_leads?: number; message?: string }> {
+  const url = `${API_BASE_URL}/speedtest?untested_only=${untestedOnly}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to start bulk speed test");
   }
 
   return response.json();
@@ -309,12 +373,24 @@ export async function uploadCSV(file: File, mapping: Record<string, string>): Pr
 }
 
 export async function downloadCSV(ids: number[], columns: string[]): Promise<Blob> {
-  const response = await fetch(
-    `${API_BASE_URL}/download-csv?ids=${ids.join(",")}&columns=${columns.join(",")}`,
-    { headers: getAuthHeaders() }
-  );
+  const idsParam = ids.length > 0 ? ids.join(",") : "";
+  const columnsParam = columns.join(",");
+  const url = `${API_BASE_URL}/leads/download-csv?ids=${idsParam}&columns=${columnsParam}`;
+  
+  // console.log("[Frontend] Downloading CSV with:", {
+  //   ids: idsParam,
+  //   columns: columnsParam,
+  //   url,
+  //   headers: getAuthHeaders()
+  // });
+  
+  const response = await fetch(url, { headers: getAuthHeaders() });
 
+  // console.log("[Frontend] Response status:", response.status);
+  
   if (!response.ok) {
+    const errorText = await response.text();
+    console.error("[Frontend] Download failed:", errorText);
     throw new Error("Failed to download CSV");
   }
 

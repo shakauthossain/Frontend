@@ -100,21 +100,8 @@ export function CsvDownloadDialog({
       let blob: Blob;
 
       if (mode === "selected" && selectedLeadIds.length > 0) {
-        // Download selected leads
-        const response = await fetch(`${API_BASE_URL}/download-csv-selected`, {
-          method: "POST",
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            lead_ids: selectedLeadIds,
-            columns: selectedColumns.join(","),
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error("Failed to download CSV");
-        }
-
-        blob = await response.blob();
+        // Download selected leads - use GET with IDs in query string
+        blob = await downloadCSV(selectedLeadIds, selectedColumns);
       } else {
         // Download all leads
         blob = await downloadCSV([], selectedColumns);

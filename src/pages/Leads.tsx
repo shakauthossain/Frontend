@@ -65,8 +65,8 @@ export default function LeadsPage() {
   const { toast } = useToast();
 
   const { data: leadsData, isLoading, refetch } = useQuery({
-    queryKey: ["leads", currentPage, pageSize],
-    queryFn: () => getLeads(currentPage * pageSize, pageSize),
+    queryKey: ["leads", currentPage, pageSize, searchQuery],
+    queryFn: () => getLeads(currentPage * pageSize, pageSize, searchQuery || undefined),
   });
 
   const leads = leadsData?.leads || [];
@@ -81,15 +81,6 @@ export default function LeadsPage() {
   };
 
   const filteredLeads = leads?.filter((lead) => {
-    // Search filter
-    const matchesSearch =
-      lead.first_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lead.last_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lead.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lead.company?.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    if (!matchesSearch) return false;
-
     // LinkedIn filter
     if (filters.hasLinkedIn !== null) {
       const hasLinkedIn = !!lead.linkedin_url;
@@ -382,7 +373,16 @@ export default function LeadsPage() {
                       </TableRow>
                     ))
                   ) : filteredLeads?.length ? (
-                    filteredLeads.map((lead) => (
+                    filteredLeads.map((lead) => {
+                      // Get full name from either first_name/last_name or contact_name
+                      const getDisplayName = () => {
+                        if (lead.first_name || lead.last_name) {
+                          return `${lead.first_name || ''} ${lead.last_name || ''}`.trim();
+                        }
+                        return lead.contact_name || '-';
+                      };
+
+                      return (
                       <TableRow key={lead.id} className="group">
                         <TableCell>
                           <Checkbox
@@ -392,7 +392,7 @@ export default function LeadsPage() {
                         </TableCell>
                         <TableCell>
                           <div className="font-medium">
-                            {lead.first_name} {lead.last_name}
+                            {getDisplayName()}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -405,7 +405,7 @@ export default function LeadsPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
-                            {lead.company}
+                            {lead.company || '-'}
                             {lead.website_url && (
                               <a
                                 href={lead.website_url}
@@ -419,7 +419,7 @@ export default function LeadsPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {lead.title || "-"}
+                          {lead.title || '-'}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center justify-center gap-2">
@@ -485,7 +485,8 @@ export default function LeadsPage() {
                           </DropdownMenu>
                         </TableCell>
                       </TableRow>
-                    ))
+                      );
+                    })
                   ) : (
                     <TableRow>
                       <TableCell colSpan={8} className="text-center py-12">

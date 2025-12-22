@@ -39,7 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getLeads } from "@/lib/api";
+import { getLeads, getLeadStatistics } from "@/lib/api";
 
 // Mock data for charts
 const leadsChartData = [
@@ -85,29 +85,86 @@ const campaignsChartData = [
 export default function DashboardPage() {
   const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ["leads"],
-    queryFn: () => getLeads(0, 100),
+    queryFn: () => getLeads(0, 10000), // Fetch more leads for chart data
+  });
+
+  const { data: statsData } = useQuery({
+    queryKey: ["lead-statistics"],
+    queryFn: getLeadStatistics,
+    refetchInterval: 30000, // Refetch every 30 seconds
   });
 
   const leads = leadsData?.leads || [];
+  const totalLeads = leadsData?.total || statsData?.total_leads || 0;
 
-  // Calculate real stats from leads data
-  const stats = leads
-    ? {
-        totalLeads: leads.length,
-        speedTested: leads.filter((l) => l.web_speed || l.mobile_speed).length,
-        emailsSent: leads.filter((l) => l.mail_sent).length,
-        avgWebSpeed: Math.round(
-          leads.filter((l) => l.web_speed).reduce((acc, l) => acc + (l.web_speed || 0), 0) /
-            (leads.filter((l) => l.web_speed).length || 1)
-        ),
-        avgMobileSpeed: Math.round(
-          leads.filter((l) => l.mobile_speed).reduce((acc, l) => acc + (l.mobile_speed || 0), 0) /
-            (leads.filter((l) => l.mobile_speed).length || 1)
-        ),
-        withLinkedIn: leads.filter((l) => l.linkedin_url).length,
-        withWebsite: leads.filter((l) => l.website_url).length,
+  // Generate real chart data from leads
+  const generateChartData = () => {
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - i));
+      return {
+        date: date.toISOString().split('T')[0],
+        name: date.toLocaleDateString('en-US', { weekday: 'short' }),
+        leads: 0,
+        speedTests: 0,
+        emails: 0,
+      };
+    });
+
+    leads.forEach(lead => {
+      // Count leads by creation date
+      if (lead.created_at) {
+        const createdDate = new Date(lead.created_at).toISOString().split('T')[0];
+        const dayData = last7Days.find(d => d.date === createdDate);
+        if (dayData) dayData.leads++;
       }
-    : null;
+
+      // Count speed tests by updated date (approximation)
+      if ((lead.website_speed_web || lead.web_speed) && lead.updated_at) {
+        const testDate = new Date(lead.updated_at).toISOString().split('T')[0];
+        const dayData = last7Days.find(d => d.date === testDate);
+        if (dayData) dayData.speedTests++;
+      }
+
+      // Count emails by mail sent status
+      if (lead.mail_sent && lead.updated_at) {
+        const emailDate = new Date(lead.updated_at).toISOString().split('T')[0];
+        const dayData = last7Days.find(d => d.date === emailDate);
+        if (dayData) dayData.emails++;
+      }
+    });
+
+    return last7Days;
+  };
+
+  const chartData = generateChartData();
+  const leadsChartData = chartData.map(d => ({ name: d.name, value: d.leads }));
+  const speedTestsChartData = chartData.map(d => ({ name: d.name, value: d.speedTests }));
+  const emailsChartData = chartData.map(d => ({ name: d.name, value: d.emails }));
+
+  // Use API stats if available, otherwise calculate from loaded leads
+  const stats = statsData || (leads
+    ? {
+        total_leads: leads.length,
+        leads_with_speed_test: leads.filter((l) => (l.website_speed_web || l.web_speed) || (l.website_speed_mobile || l.mobile_speed)).length,
+        leads_with_mail_sent: leads.filter((l) => l.mail_sent).length,
+        average_web_speed: Math.round(
+          leads.filter((l) => l.website_speed_web || l.web_speed).reduce((acc, l) => acc + (l.website_speed_web || l.web_speed || 0), 0) /
+            (leads.filter((l) => l.website_speed_web || l.web_speed).length || 1)
+        ),
+        average_mobile_speed: Math.round(
+          leads.filter((l) => l.website_speed_mobile || l.mobile_speed).reduce((acc, l) => acc + (l.website_speed_mobile || l.mobile_speed || 0), 0) /
+            (leads.filter((l) => l.website_speed_mobile || l.mobile_speed).length || 1)
+        ),
+        performance_distribution: {
+          good: leads.filter((l) => ((l.website_speed_web || l.web_speed) ?? 0) >= 90).length,
+          needs_work: leads.filter((l) => ((l.website_speed_web || l.web_speed) ?? 0) >= 50 && ((l.website_speed_web || l.web_speed) ?? 0) < 90).length,
+          poor: leads.filter((l) => ((l.website_speed_web || l.web_speed) ?? 0) < 50 && ((l.website_speed_web || l.web_speed) ?? 0) > 0).length,
+        },
+        leads_by_industry: {},
+        recent_additions: 0,
+      }
+    : null);
 
   return (
     <DashboardLayout title="Dashboard">
@@ -162,7 +219,7 @@ export default function DashboardPage() {
                   <div className="flex items-end justify-between">
                     <div>
                       <div className="text-4xl font-bold">
-                        {isLoading ? <Skeleton className="h-10 w-20" /> : stats?.totalLeads || 0}
+                        {isLoading ? <Skeleton className="h-10 w-20" /> : stats?.total_leads || 0}
                       </div>
                       <p className="text-muted-foreground text-sm mt-1">
                         potential customers ready to reach out
@@ -207,7 +264,7 @@ export default function DashboardPage() {
                   <div className="flex items-end justify-between">
                     <div>
                       <div className="text-4xl font-bold">
-                        {isLoading ? <Skeleton className="h-10 w-20" /> : stats?.speedTested || 0}
+                        {isLoading ? <Skeleton className="h-10 w-20" /> : stats?.leads_with_speed_test || 0}
                       </div>
                       <p className="text-muted-foreground text-sm mt-1">
                         websites analyzed for performance issues
@@ -240,7 +297,7 @@ export default function DashboardPage() {
                   <div className="flex items-end justify-between">
                     <div>
                       <div className="text-4xl font-bold">
-                        {isLoading ? <Skeleton className="h-10 w-20" /> : stats?.emailsSent || 0}
+                        {isLoading ? <Skeleton className="h-10 w-20" /> : stats?.leads_with_mail_sent || 0}
                       </div>
                       <p className="text-muted-foreground text-sm mt-1">
                         personalized messages sent to prospects
@@ -328,9 +385,9 @@ export default function DashboardPage() {
                     innerRadius="30%"
                     outerRadius="90%"
                     data={[
-                      { name: 'Coverage', value: stats?.totalLeads ? Math.round((stats.speedTested / stats.totalLeads) * 100) : 0, fill: 'hsl(var(--warning))' },
-                      { name: 'Mobile', value: stats?.avgMobileSpeed || 0, fill: 'hsl(var(--accent))' },
-                      { name: 'Desktop', value: stats?.avgWebSpeed || 0, fill: 'hsl(var(--primary))' },
+                      { name: 'Desktop', value: Math.round(stats?.average_web_speed || 0), fill: 'hsl(var(--primary))' },
+                      { name: 'Mobile', value: Math.round(stats?.average_mobile_speed || 0), fill: 'hsl(var(--accent))' },
+                      { name: 'Coverage', value: stats?.total_leads ? Math.round(((stats.leads_with_speed_test || 0) / stats.total_leads) * 100) : 0, fill: 'hsl(var(--warning))' },
                     ]}
                     startAngle={180}
                     endAngle={0}
@@ -346,15 +403,15 @@ export default function DashboardPage() {
               <div className="flex justify-center gap-6 mt-2">
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full bg-primary" />
-                  <span className="text-xs text-muted-foreground">Desktop {stats?.avgWebSpeed || 0}%</span>
+                  <span className="text-xs text-muted-foreground">Desktop {Math.round(stats?.average_web_speed || 0)}%</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full bg-accent" />
-                  <span className="text-xs text-muted-foreground">Mobile {stats?.avgMobileSpeed || 0}%</span>
+                  <span className="text-xs text-muted-foreground">Mobile {Math.round(stats?.average_mobile_speed || 0)}%</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full bg-warning" />
-                  <span className="text-xs text-muted-foreground">Coverage {stats?.totalLeads ? Math.round((stats.speedTested / stats.totalLeads) * 100) : 0}%</span>
+                  <span className="text-xs text-muted-foreground">Coverage {stats?.total_leads ? Math.round(((stats.leads_with_speed_test || 0) / stats.total_leads) * 100) : 0}%</span>
                 </div>
               </div>
               <Button variant="outline" className="w-full gap-2 mt-4" asChild>
@@ -380,10 +437,9 @@ export default function DashboardPage() {
                   <RechartsPieChart>
                     <Pie
                       data={[
-                        { name: 'Has Website', value: stats?.withWebsite || 0, color: 'hsl(var(--primary))' },
-                        { name: 'Has LinkedIn', value: stats?.withLinkedIn || 0, color: 'hsl(var(--accent))' },
-                        { name: 'Contacted', value: stats?.emailsSent || 0, color: 'hsl(var(--success))' },
-                        { name: 'Analyzed', value: stats?.speedTested || 0, color: 'hsl(var(--warning))' },
+                        { name: 'Total', value: stats?.total_leads || 0, color: 'hsl(var(--muted))' },
+                        { name: 'Contacted', value: stats?.leads_with_mail_sent || 0, color: 'hsl(var(--success))' },
+                        { name: 'Analyzed', value: stats?.leads_with_speed_test || 0, color: 'hsl(var(--warning))' },
                       ]}
                       cx="50%"
                       cy="50%"
@@ -393,10 +449,9 @@ export default function DashboardPage() {
                       dataKey="value"
                     >
                       {[
-                        { name: 'Has Website', value: stats?.withWebsite || 0, color: 'hsl(var(--primary))' },
-                        { name: 'Has LinkedIn', value: stats?.withLinkedIn || 0, color: 'hsl(var(--accent))' },
-                        { name: 'Contacted', value: stats?.emailsSent || 0, color: 'hsl(var(--success))' },
-                        { name: 'Analyzed', value: stats?.speedTested || 0, color: 'hsl(var(--warning))' },
+                        { name: 'Total', value: stats?.total_leads || 0, color: 'hsl(var(--muted))' },
+                        { name: 'Contacted', value: stats?.leads_with_mail_sent || 0, color: 'hsl(var(--success))' },
+                        { name: 'Analyzed', value: stats?.leads_with_speed_test || 0, color: 'hsl(var(--warning))' },
                       ].map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
@@ -422,11 +477,11 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
                   <div className="w-2 h-2 rounded-full bg-success" />
-                  <span className="text-xs">Contacted: {stats?.emailsSent || 0}</span>
+                  <span className="text-xs">Contacted: {stats?.leads_with_mail_sent || 0}</span>
                 </div>
                 <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
                   <div className="w-2 h-2 rounded-full bg-warning" />
-                  <span className="text-xs">Analyzed: {stats?.speedTested || 0}</span>
+                  <span className="text-xs">Analyzed: {stats?.leads_with_speed_test || 0}</span>
                 </div>
               </div>
               <Button variant="outline" className="w-full gap-2 mt-4" asChild>
@@ -504,15 +559,15 @@ export default function DashboardPage() {
                         strokeWidth="6"
                         fill="none"
                         strokeLinecap="round"
-                        strokeDasharray={`${((stats?.totalLeads || 0) / 500) * 220} 220`}
+                        strokeDasharray={`${((stats?.total_leads || 0) / 500) * 220} 220`}
                       />
                     </svg>
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-lg font-bold">{Math.round(((stats?.totalLeads || 0) / 500) * 100)}%</span>
+                      <span className="text-lg font-bold">{Math.round(((stats?.total_leads || 0) / 500) * 100)}%</span>
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">Leads</p>
-                  <p className="text-sm font-semibold">{stats?.totalLeads || 0}/500</p>
+                  <p className="text-sm font-semibold">{stats?.total_leads || 0}/500</p>
                 </div>
 
                 {/* Emails Goal */}
@@ -536,15 +591,15 @@ export default function DashboardPage() {
                         strokeWidth="6"
                         fill="none"
                         strokeLinecap="round"
-                        strokeDasharray={`${((stats?.emailsSent || 0) / 200) * 220} 220`}
+                        strokeDasharray={`${((stats?.leads_with_mail_sent || 0) / 200) * 220} 220`}
                       />
                     </svg>
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-lg font-bold">{Math.round(((stats?.emailsSent || 0) / 200) * 100)}%</span>
+                      <span className="text-lg font-bold">{Math.round(((stats?.leads_with_mail_sent || 0) / 200) * 100)}%</span>
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">Emails</p>
-                  <p className="text-sm font-semibold">{stats?.emailsSent || 0}/200</p>
+                  <p className="text-sm font-semibold">{stats?.leads_with_mail_sent || 0}/200</p>
                 </div>
 
                 {/* Speed Tests Goal */}
@@ -568,15 +623,15 @@ export default function DashboardPage() {
                         strokeWidth="6"
                         fill="none"
                         strokeLinecap="round"
-                        strokeDasharray={`${((stats?.speedTested || 0) / 300) * 220} 220`}
+                        strokeDasharray={`${((stats?.leads_with_speed_test || 0) / 300) * 220} 220`}
                       />
                     </svg>
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-lg font-bold">{Math.round(((stats?.speedTested || 0) / 300) * 100)}%</span>
+                      <span className="text-lg font-bold">{Math.round(((stats?.leads_with_speed_test || 0) / 300) * 100)}%</span>
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">Speed Tests</p>
-                  <p className="text-sm font-semibold">{stats?.speedTested || 0}/300</p>
+                  <p className="text-sm font-semibold">{stats?.leads_with_speed_test || 0}/300</p>
                 </div>
               </div>
               <div className="mt-6 p-3 rounded-lg bg-gradient-to-r from-primary/10 via-accent/10 to-success/10">
