@@ -13,8 +13,8 @@ RUN npm ci
 # Copy the rest of the project files
 COPY . .
 
-# Expose Vite dev server port
-EXPOSE 3000
+# Expose Vite dev server port (matches vite.config.ts)
+EXPOSE 8080
 
-# Default command for development
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+# Default command for development (--host 0.0.0.0 to accept external connections)
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "8080"]

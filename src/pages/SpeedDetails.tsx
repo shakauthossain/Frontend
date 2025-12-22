@@ -1,5 +1,5 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   RefreshCw,
@@ -27,24 +27,83 @@ import {
 } from "@/components/ui/accordion";
 import { ScreenshotLightbox } from "@/components/ScreenshotLightbox";
 import { LoadingSpinner } from "@/components/LoadingComponents";
-import { getLeads, Lead, API_BASE_URL } from "@/lib/api";
-import { useState } from "react";
+import { getLeads, Lead, API_BASE_URL, runSpeedTest } from "@/lib/api";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
 
 export default function SpeedDetailsPage() {
   const { leadId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState({ url: "", title: "" });
+  const [pollingInterval, setPollingInterval] = useState<number | null>(null);
 
   const { data: leadsData, isLoading } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 100),
+    refetchInterval: pollingInterval || false, // Poll if interval is set
   });
 
   const leads = leadsData?.leads || [];
 
   const lead = leads?.find((l) => l.id === Number(leadId));
+
+  // Stop polling when we have results or after 3 minutes
+  useEffect(() => {
+    if (refreshing && lead) {
+      // Check if we got new results (has both mobile and desktop scores)
+      const hasMobileScore = lead.website_speed_mobile !== null && lead.website_speed_mobile !== undefined;
+      const hasDesktopScore = lead.website_speed_web !== null && lead.website_speed_web !== undefined;
+      
+      if (hasMobileScore && hasDesktopScore) {
+        setRefreshing(false);
+        setPollingInterval(null);
+        toast.success("Speed test completed!", {
+          description: "Results have been updated.",
+        });
+      }
+    }
+  }, [lead, refreshing]);
+
+  // Auto-stop polling after 3 minutes (safety measure)
+  useEffect(() => {
+    if (pollingInterval) {
+      const timeout = setTimeout(() => {
+        setPollingInterval(null);
+        setRefreshing(false);
+        toast.info("Speed test is taking longer than expected", {
+          description: "Please check back later or refresh manually.",
+        });
+      }, 180000); // 3 minutes
+
+      return () => clearTimeout(timeout);
+    }
+  }, [pollingInterval]);
+
+  // Mutation for refreshing speed test
+  const refreshSpeedTestMutation = useMutation({
+    mutationFn: () => runSpeedTest(Number(leadId)),
+    onSuccess: (data) => {
+      toast.success("Speed test started!", {
+        description: `Task ID: ${data.task_id}. This may take up to 2 minutes.`,
+      });
+      // Start polling every 5 seconds
+      setPollingInterval(5000);
+    },
+    onError: (error: Error) => {
+      toast.error("Failed to start speed test", {
+        description: error.message,
+      });
+      setRefreshing(false);
+    },
+  });
+
+  const handleRefreshSpeedTest = () => {
+    setRefreshing(true);
+    refreshSpeedTestMutation.mutate();
+  };
 
   const getDomain = (url?: string) => {
     if (!url) return null;
@@ -232,7 +291,7 @@ export default function SpeedDetailsPage() {
           <Button
             variant="outline"
             disabled={refreshing}
-            onClick={() => setRefreshing(true)}
+            onClick={handleRefreshSpeedTest}
           >
             {refreshing ? (
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -245,30 +304,30 @@ export default function SpeedDetailsPage() {
 
         {/* Lead info card */}
         <Card>
-          <CardContent className="p-6">
+          <CardContent className="p-4 sm:p-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-h2">
-                  {lead.first_name} {lead.last_name}
+              <div className="space-y-1 min-w-0 flex-1">
+                <h2 className="text-lg sm:text-xl md:text-2xl font-bold break-words">
+                  {lead.contact_name || `${lead.first_name || ''} ${lead.last_name || ''}`.trim() || 'Unknown'}
+                  {lead.company && ` - ${lead.company}`}
                 </h2>
-                <p className="text-muted-foreground">{lead.company}</p>
-                <div className="flex items-center gap-4 mt-2">
+                <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-2">
                   <a
                     href={`mailto:${lead.email}`}
-                    className="flex items-center gap-1 text-sm text-primary hover:underline"
+                    className="flex items-center gap-1 text-xs sm:text-sm text-primary hover:underline break-all"
                   >
-                    <Mail className="w-4 h-4" />
-                    {lead.email}
+                    <Mail className="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
+                    <span className="truncate max-w-[200px] sm:max-w-none">{lead.email}</span>
                   </a>
                   {lead.website_url && (
                     <a
                       href={lead.website_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-sm text-primary hover:underline"
+                      className="flex items-center gap-1 text-xs sm:text-sm text-primary hover:underline"
                     >
-                      <ExternalLink className="w-4 h-4" />
-                      {domain}
+                      <ExternalLink className="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
+                      <span className="truncate max-w-[150px] sm:max-w-none">{domain}</span>
                     </a>
                   )}
                   {lead.linkedin_url && (
@@ -276,15 +335,15 @@ export default function SpeedDetailsPage() {
                       href={lead.linkedin_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-sm text-primary hover:underline"
+                      className="flex items-center gap-1 text-xs sm:text-sm text-primary hover:underline whitespace-nowrap"
                     >
-                      <Linkedin className="w-4 h-4" />
+                      <Linkedin className="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
                       LinkedIn
                     </a>
                   )}
                 </div>
               </div>
-              <Button variant="gradient" asChild>
+              <Button variant="gradient" asChild className="w-full md:w-auto">
                 <Link to={`/mail/${lead.id}`}>
                   <Mail className="w-4 h-4 mr-2" />
                   Generate Email
@@ -295,9 +354,9 @@ export default function SpeedDetailsPage() {
         </Card>
 
         {/* Performance scores */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
           <Card className="text-center">
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <PerformanceMeter
                 score={lead.website_speed_web || lead.web_speed}
                 type="web"
@@ -307,7 +366,7 @@ export default function SpeedDetailsPage() {
             </CardContent>
           </Card>
           <Card className="text-center">
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <PerformanceMeter
                 score={lead.website_speed_mobile || lead.mobile_speed}
                 type="mobile"
@@ -317,7 +376,7 @@ export default function SpeedDetailsPage() {
             </CardContent>
           </Card>
           <Card className="text-center">
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <PerformanceMeter
                 score={lead.accessibility_score}
                 type="accessibility"
@@ -327,7 +386,7 @@ export default function SpeedDetailsPage() {
             </CardContent>
           </Card>
           <Card className="text-center">
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <PerformanceMeter
                 score={lead.seo_score}
                 type="seo"
@@ -337,7 +396,7 @@ export default function SpeedDetailsPage() {
             </CardContent>
           </Card>
           <Card className="text-center">
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <PerformanceMeter
                 score={lead.best_practices_score}
                 type="best-practices"
@@ -350,14 +409,14 @@ export default function SpeedDetailsPage() {
 
         {/* Screenshots */}
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Image className="w-5 h-5" />
+          <CardHeader className="px-4 sm:px-6 py-4 sm:py-6">
+            <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
+              <Image className="w-4 h-4 sm:w-5 sm:h-5" />
               Screenshots
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="grid md:grid-cols-3 gap-4">
+          <CardContent className="px-4 sm:px-6 pb-4 sm:pb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
               {/* Desktop PageSpeed Screenshot */}
               <div className="space-y-2">
                 <p className="text-sm font-medium text-muted-foreground">

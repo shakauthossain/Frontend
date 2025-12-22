@@ -48,8 +48,8 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 h-screen bg-card border-r border-border transition-all duration-300",
-        collapsed ? "w-16" : "w-64"
+        "fixed left-0 top-0 z-40 h-screen bg-card border-r border-border transition-all duration-300 overflow-hidden",
+        collapsed ? "w-16" : "w-64 sm:w-64"
       )}
     >
       <div className="flex flex-col h-full">

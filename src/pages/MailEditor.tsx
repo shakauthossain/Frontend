@@ -55,23 +55,24 @@ export default function MailEditorPage() {
   const generateMutation = useMutation({
     mutationFn: () => generateEmail(Number(leadId)),
     onSuccess: (data) => {
-      setEmailBody(data.email);
+      setEmailBody(data.body);
+      setSubject(data.subject);
       toast({
         title: "Email Generated",
         description: "AI has generated a personalized email for this lead.",
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Generation Failed",
-        description: "Failed to generate email. Please try again.",
+        description: error instanceof Error ? error.message : "Failed to generate email. Please try again.",
         variant: "destructive",
       });
     },
   });
 
   const sendMutation = useMutation({
-    mutationFn: () => sendEmail(Number(leadId), emailBody),
+    mutationFn: () => sendEmail(Number(leadId), emailBody, subject),
     onSuccess: () => {
       toast({
         title: "Email Sent",
@@ -79,10 +80,10 @@ export default function MailEditorPage() {
       });
       navigate("/dashboard");
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Send Failed",
-        description: "Failed to send email. Please try again.",
+        description: error instanceof Error ? error.message : "Failed to send email. Please try again.",
         variant: "destructive",
       });
     },

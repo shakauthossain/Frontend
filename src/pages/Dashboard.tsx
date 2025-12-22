@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   Users,
   Gauge,
@@ -15,6 +16,8 @@ import {
   PieChart,
   Calendar,
   Target,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   AreaChart,
@@ -40,6 +43,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getLeads, getLeadStatistics } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 // Mock data for charts
 const leadsChartData = [
@@ -83,6 +87,8 @@ const campaignsChartData = [
 ];
 
 export default function DashboardPage() {
+  const [statsExpanded, setStatsExpanded] = useState(false);
+  
   const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ["leads"],
     queryFn: () => getLeads(0, 10000), // Fetch more leads for chart data
@@ -203,8 +209,30 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Stats Cards with Charts - Now Below Quick Actions */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Stats Cards with Charts - Collapsible on Mobile */}
+        <div className="lg:hidden">
+          <button
+            onClick={() => setStatsExpanded(!statsExpanded)}
+            className="w-full flex items-center justify-between p-4 bg-card border border-border rounded-lg hover:bg-muted/50 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-primary" />
+              <span className="font-semibold">Statistics & Charts</span>
+            </div>
+            {statsExpanded ? (
+              <ChevronUp className="w-5 h-5 text-muted-foreground" />
+            ) : (
+              <ChevronDown className="w-5 h-5 text-muted-foreground" />
+            )}
+          </button>
+        </div>
+
+        {/* Stats Cards - Expandable on Mobile, Always visible on Desktop */}
+        <div className={cn(
+          "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4",
+          !statsExpanded && "hidden lg:grid",
+          statsExpanded && "mt-3"
+        )}>
           {/* Total Leads Card */}
           <Link to="/leads">
             <Card className="overflow-hidden hover:shadow-lg transition-all duration-300 cursor-pointer group h-full">

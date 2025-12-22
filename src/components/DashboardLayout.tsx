@@ -46,24 +46,28 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
         )}
       >
         {/* Top header */}
-        <header className="sticky top-0 z-20 h-16 bg-background/80 backdrop-blur-xl border-b border-border">
-          <div className="flex items-center justify-between h-full px-4 lg:px-6">
-            <div className="flex items-center gap-4">
+        <header className="sticky top-0 z-20 h-14 md:h-16 bg-background/80 backdrop-blur-xl border-b border-border">
+          <div className="flex items-center justify-between h-full px-3 sm:px-4 lg:px-6">
+            <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
               <Button
                 variant="ghost"
                 size="icon"
-                className="lg:hidden"
+                className="lg:hidden flex-shrink-0"
                 onClick={() => setMobileMenuOpen(true)}
               >
                 <Menu className="w-5 h-5" />
               </Button>
-              {title && <h1 className="text-h2 font-semibold">{title}</h1>}
+              {title && (
+                <h1 className="text-lg sm:text-xl md:text-2xl font-semibold truncate">
+                  {title}
+                </h1>
+              )}
             </div>
           </div>
         </header>
 
         {/* Page content */}
-        <main className="p-4 lg:p-6">{children}</main>
+        <main className="p-3 sm:p-4 md:p-5 lg:p-6">{children}</main>
       </div>
     </div>
   );

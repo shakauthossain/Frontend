@@ -190,9 +190,13 @@ export async function resendOTP(email: string): Promise<{ message: string }> {
 }
 
 export async function getLeads(skip = 0, limit = 10, search?: string): Promise<LeadListResponse> {
+  // Convert skip/limit to page/page_size (backend uses 1-indexed pages)
+  const page = Math.floor(skip / limit) + 1;
+  const page_size = limit;
+  
   const params = new URLSearchParams({
-    skip: skip.toString(),
-    limit: limit.toString(),
+    page: page.toString(),
+    page_size: page_size.toString(),
   });
   
   if (search) {
@@ -261,6 +265,42 @@ export async function getProfile(): Promise<UserProfile> {
   return response.json();
 }
 
+export async function updateProfile(data: Partial<UserProfile>): Promise<UserProfile> {
+  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      removeAuthToken();
+      window.location.href = "/login";
+    }
+    throw new Error("Failed to update profile");
+  }
+
+  return response.json();
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/auth/change-password`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: "Failed to change password" }));
+    throw new Error(error.detail || "Failed to change password");
+  }
+
+  return response.json();
+}
+
 export async function runSpeedTest(leadId?: number): Promise<{ task_id: string }> {
   const url = leadId ? `${API_BASE_URL}/speedtest/${leadId}` : `${API_BASE_URL}/speedtest`;
   const response = await fetch(url, {
@@ -301,40 +341,44 @@ export async function getTaskStatus(taskId: string): Promise<TaskStatus> {
   return response.json();
 }
 
-export async function generateEmail(leadId: number): Promise<{ email: string }> {
-  const response = await fetch(`${API_BASE_URL}/generate-mail/${leadId}`, {
+export async function generateEmail(leadId: number): Promise<{ subject: string; body: string; lead_id: number }> {
+  const response = await fetch(`${API_BASE_URL}/emails/generate/${leadId}`, {
     method: "POST",
     headers: getAuthHeaders(),
   });
 
   if (!response.ok) {
-    throw new Error("Failed to generate email");
+    const error = await response.json().catch(() => ({ detail: "Failed to generate email" }));
+    throw new Error(error.detail || "Failed to generate email");
   }
 
   return response.json();
 }
 
-export async function sendEmail(leadId: number, emailBody: string): Promise<{ message: string }> {
-  const response = await fetch(`${API_BASE_URL}/send-mail/${leadId}`, {
+export async function sendEmail(leadId: number, emailBody: string, subject?: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/emails/send/${leadId}`, {
     method: "POST",
     headers: getAuthHeaders(),
-    body: JSON.stringify({ email_body: emailBody }),
+    body: JSON.stringify({ email_body: emailBody, subject }),
   });
 
   if (!response.ok) {
-    throw new Error("Failed to send email");
+    const error = await response.json().catch(() => ({ detail: "Failed to send email" }));
+    throw new Error(error.detail || "Failed to send email");
   }
 
   return response.json();
 }
 
 export async function getPunchlines(leadId: number): Promise<{ punchline1: string; punchline2: string; punchline3: string }> {
-  const response = await fetch(`${API_BASE_URL}/lead-punchlines/${leadId}`, {
+  const response = await fetch(`${API_BASE_URL}/punchlines/${leadId}`, {
+    method: "POST",
     headers: getAuthHeaders(),
   });
 
   if (!response.ok) {
-    throw new Error("Failed to get punchlines");
+    const error = await response.json().catch(() => ({ detail: "Failed to get punchlines" }));
+    throw new Error(error.detail || "Failed to get punchlines");
   }
 
   return response.json();

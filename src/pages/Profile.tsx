@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   User,
   Mail,
@@ -38,12 +38,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { getProfile, UserProfile } from "@/lib/api";
+import { getProfile, updateProfile, changePassword, UserProfile } from "@/lib/api";
 
 export default function ProfilePage() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ["profile"],
@@ -51,22 +51,124 @@ export default function ProfilePage() {
   });
 
   const [formData, setFormData] = useState({
+    email: "",
     full_name: "",
     phone: "",
     company: "",
     position: "",
   });
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const [passwordData, setPasswordData] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
 
-  const handleSave = async () => {
-    setIsSaving(true);
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    toast({
-      title: "Profile Updated",
-      description: "Your profile has been updated successfully.",
+  // Initialize form data when profile loads or when entering edit mode
+  useEffect(() => {
+    if (profile && isEditing) {
+      setFormData({
+        email: profile.email || "",
+        full_name: profile.full_name || "",
+        phone: profile.phone || "",
+        company: profile.company || "",
+        position: profile.position || "",
+      });
+    }
+  }, [profile, isEditing]);
+
+  const updateProfileMutation = useMutation({
+    mutationFn: updateProfile,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["profile"] });
+      toast({
+        title: "Profile Updated",
+        description: "Your profile has been updated successfully.",
+      });
+      setIsEditing(false);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update profile",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSave = () => {
+    updateProfileMutation.mutate(formData);
+  };
+
+  const changePasswordMutation = useMutation({
+    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
+      changePassword(currentPassword, newPassword),
+    onSuccess: () => {
+      toast({
+        title: "Password Changed",
+        description: "Your password has been updated successfully.",
+      });
+      setPasswordDialogOpen(false);
+      setPasswordData({
+        current_password: "",
+        new_password: "",
+        confirm_password: "",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to change password",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handlePasswordChange = () => {
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      toast({
+        title: "Error",
+        description: "New passwords do not match",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (passwordData.new_password.length < 8) {
+      toast({
+        title: "Error",
+        description: "Password must be at least 8 characters long",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!/[A-Z]/.test(passwordData.new_password)) {
+      toast({
+        title: "Error",
+        description: "Password must contain at least one uppercase letter",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!/[a-z]/.test(passwordData.new_password)) {
+      toast({
+        title: "Error",
+        description: "Password must contain at least one lowercase letter",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!/\d/.test(passwordData.new_password)) {
+      toast({
+        title: "Error",
+        description: "Password must contain at least one digit",
+        variant: "destructive",
+      });
+      return;
+    }
+    changePasswordMutation.mutate({
+      currentPassword: passwordData.current_password,
+      newPassword: passwordData.new_password,
     });
-    setIsSaving(false);
-    setIsEditing(false);
   };
 
   if (isLoading) {
@@ -97,10 +199,44 @@ export default function ProfilePage() {
                   Manage your account details and preferences
                 </CardDescription>
               </div>
-              {!isEditing && (
+              {!isEditing ? (
                 <Button variant="outline" onClick={() => setIsEditing(true)}>
                   Edit Profile
                 </Button>
+              ) : (
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setIsEditing(false);
+                      setFormData({
+                        full_name: profile?.full_name || "",
+                        phone: profile?.phone || "",
+                        company: profile?.company || "",
+                        position: profile?.position || "",
+                      });
+                    }}
+                    disabled={updateProfileMutation.isPending}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleSave}
+                    disabled={updateProfileMutation.isPending}
+                  >
+                    {updateProfileMutation.isPending ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4 mr-2" />
+                        Save Changes
+                      </>
+                    )}
+                  </Button>
+                </div>
               )}
             </div>
           </CardHeader>
@@ -154,9 +290,10 @@ export default function ProfilePage() {
                 <Input
                   id="email"
                   type="email"
-                  value={profile?.email || ""}
-                  disabled
-                  className="bg-muted"
+                  value={isEditing ? formData.email || profile?.email : profile?.email || ""}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  disabled={!isEditing}
+                  placeholder="Enter your email"
                 />
               </div>
 
@@ -206,15 +343,28 @@ export default function ProfilePage() {
 
             {isEditing && (
               <div className="flex gap-3">
-                <Button variant="gradient" onClick={handleSave} disabled={isSaving}>
-                  {isSaving ? (
+                <Button variant="gradient" onClick={handleSave} disabled={updateProfileMutation.isPending}>
+                  {updateProfileMutation.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin mr-2" />
                   ) : (
                     <Save className="w-4 h-4 mr-2" />
                   )}
                   Save Changes
                 </Button>
-                <Button variant="outline" onClick={() => setIsEditing(false)}>
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
+                    setIsEditing(false);
+                    setFormData({
+                      email: profile?.email || "",
+                      full_name: profile?.full_name || "",
+                      phone: profile?.phone || "",
+                      company: profile?.company || "",
+                      position: profile?.position || "",
+                    });
+                  }}
+                  disabled={updateProfileMutation.isPending}
+                >
                   Cancel
                 </Button>
               </div>
@@ -296,7 +446,7 @@ export default function ProfilePage() {
                   Last changed 30 days ago
                 </p>
               </div>
-              <Button variant="outline">Change Password</Button>
+              <Button variant="outline" onClick={() => setPasswordDialogOpen(true)}>Change Password</Button>
             </div>
 
             <Separator />
@@ -353,6 +503,79 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Password Change Dialog */}
+      <Dialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change Password</DialogTitle>
+            <DialogDescription>
+              Enter your current password and choose a new password. Password must be at least 8 characters with uppercase, lowercase, and a digit.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="current_password">Current Password</Label>
+              <Input
+                id="current_password"
+                type="password"
+                value={passwordData.current_password}
+                onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
+                placeholder="Enter current password"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="new_password">New Password</Label>
+              <Input
+                id="new_password"
+                type="password"
+                value={passwordData.new_password}
+                onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
+                placeholder="Enter new password"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm_password">Confirm New Password</Label>
+              <Input
+                id="confirm_password"
+                type="password"
+                value={passwordData.confirm_password}
+                onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
+                placeholder="Confirm new password"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setPasswordDialogOpen(false);
+                setPasswordData({
+                  current_password: "",
+                  new_password: "",
+                  confirm_password: "",
+                });
+              }}
+              disabled={changePasswordMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handlePasswordChange}
+              disabled={changePasswordMutation.isPending}
+            >
+              {changePasswordMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Changing...
+                </>
+              ) : (
+                "Change Password"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }
