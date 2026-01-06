@@ -1,4 +1,4 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://result.hellonotionhive.com";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 export const getAuthToken = (): string | null => {
   return localStorage.getItem("auth_token");
@@ -213,6 +213,25 @@ export async function getLeads(skip = 0, limit = 10, search?: string): Promise<L
       window.location.href = "/login";
     }
     throw new Error("Failed to fetch leads");
+  }
+
+  return response.json();
+}
+
+export async function getLead(leadId: number): Promise<Lead> {
+  const response = await fetch(`${API_BASE_URL}/leads/${leadId}`, {
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      removeAuthToken();
+      window.location.href = "/login";
+    }
+    if (response.status === 404) {
+      throw new Error("Lead not found");
+    }
+    throw new Error("Failed to fetch lead");
   }
 
   return response.json();
